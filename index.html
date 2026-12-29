@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Não Clique</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--fundo:#fff4c7;--tinta:#24164a;--verm:#e8263c;--azul:#2b59ff;--papel:#fff;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--tinta);font:18px Fredoka,system-ui,sans-serif;text-align:center;padding:16px;overflow-x:hidden}
+h1{font-size:2.4rem;margin:8px}
+button{font:inherit;cursor:pointer;border:3px solid var(--tinta);border-radius:12px;background:var(--papel);color:var(--tinta);padding:10px 18px}
+[hidden]{display:none!important}
+#arena{position:relative;height:60vh;min-height:360px;border:3px dashed var(--tinta);border-radius:20px;overflow:hidden;transition:background .3s}
+#btn,.copia{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--verm);color:#fff;border-radius:999px;padding:18px 26px;font-weight:700;transition:left .15s,top .15s,transform .4s;white-space:nowrap;touch-action:none}
+#fala{min-height:3em;font-size:1.3rem;font-weight:700}
+canvas{background:#fff;border:3px solid var(--tinta);width:100%;max-width:400px;touch-action:none}
+.moldura{border:14px ridge #c99a2e;background:#fff;padding:8px;width:260px;margin:0;color:#24164a}
+.moldura img{width:100%;display:block}
+#galeria{display:flex;flex-wrap:wrap;gap:20px;justify-content:center}
+</style>
+</head>
+<body>
+<h1>Não Clique</h1>
+<p><button onclick="ir('botao')">O botão</button> <button onclick="ir('desenho')">Desenhe mal</button></p>
+
+<section id="botao">
+  <p id="fala" aria-live="polite">Por favor, não clique.</p>
+  <div id="arena"><button id="btn">Não clique 👀</button></div>
+  <p id="conta">0 reações descobertas</p>
+</section>
+
+<section id="desenho" hidden>
+  <p id="pedido">Aperte começar. São 10 segundos.</p>
+  <canvas id="tela" width="400" height="300"></canvas>
+  <p><button data-cor="#24164a">Preto</button> <button data-cor="#e8263c">Vermelho</button> <button data-cor="#2b59ff">Azul</button> <button id="comecar">Começar</button></p>
+  <div id="resultado"></div>
+  <h2>Galeria do museu</h2>
+  <p id="aviso"></p>
+  <div id="galeria"></div>
+</section>
+
+<script>
+// ===== GALERIA COMPARTILHADA =====
+// Preencha com os dados do seu projeto no Supabase. Vazio = salva só neste navegador.
+const SUPABASE_URL = "";   // ex.: https://xxxx.supabase.co
+const SUPABASE_KEY = "";   // chave "publishable" ou "anon" (NUNCA a secret/service_role)
+/* Rode isto no SQL Editor do Supabase:
+create table desenhos (
+  id bigint generated always as identity primary key,
+  titulo text not null check (char_length(titulo) < 120),
+  imagem text not null check (imagem like 'data:image/jpeg;base64,%' and char_length(imagem) < 100000),
+  criado_em timestamptz not null default now()
+);
+alter table desenhos enable row level security;
+grant select, insert on desenhos to anon;
+create policy ver on desenhos for select to anon using (true);
+create policy enviar on desenhos for insert to anon with check (true);
+*/
+
+const $ = s => document.querySelector(s);
+const um = a => a[Math.random()*a.length|0];
+function ir(id){ $('#botao').hidden = id!=='botao'; $('#desenho').hidden = id!=='desenho'; if(id==='desenho') carregar(); }
+
+// ===== BOTÃO: cada item é "efeito|fala" =====
+const reacoes = `nada|Ei. Eu pedi.
+foge|Sai pra lá!
+foge|Errou! Quer dizer, quase.
+encolhe|Agora você não me acha.
+cresce|AGORA EU SOU ENORME.
+gira|Tô tonto.
+copias|Qual de nós é o verdadeiro?
+erro|Erro 404: botão não encontrado.
+some|Fui comprar pão.
+cor|Fiquei azul de vergonha.
+treme|Tô com medo do seu dedo.
+escuro|Apaguei a luz. Me ache.
+cabeca|Agora você está de cabeça para baixo. Ou sou eu?
+fantasma|Sou um botão fantasma.
+confete|Parabéns por nada!
+emoji:🥺|Por que você faz isso comigo?
+emoji:😡|Já chega!
+emoji:😴|Zzz... volta amanhã.
+emoji:🤡|Honk honk.
+emoji:🐸|Virei um sapo. Obrigado.
+emoji:🍕|Aceito pizza como suborno.
+emoji:🥸|Não sou o botão. Sou o Carlos.
+emoji:🧱|Agora sou um tijolo.
+emoji:🐔|Có.
+foge|Meu advogado disse para correr.
+nada|Você não tem louça para lavar?
+nada|Isso vai para o seu histórico.
+nada|Estou contando para sua mãe.
+treme|Cócegas! Para!
+gira|Uiii, de novo!
+encolhe|Estou economizando espaço.
+cresce|Comi um bolo inteiro.
+cor|Mudei de time.
+some|Modo invisível ativado.
+copias|Chamei os primos.
+confete|Aniversário de quem? Não sei.
+fantasma|Você está vendo coisas.
+emoji:👑|Me chame de Vossa Botãozice.
+emoji:🤖|BIP. CLIQUE NÃO AUTORIZADO.
+emoji:🧙|Você não passará!
+emoji:🕵️|Estou te investigando.
+emoji:🥱|Que clique sem graça.
+emoji:😎|Nem doeu.
+emoji:💔|Achei que éramos amigos.
+foge|Pega-pega! Tá com você.
+nada|Próxima reação carregando... mentira.
+erro|O site pediu demissão.
+escuro|Faltou pagar a conta de luz.
+cabeca|O sangue subiu para a minha cabeça.
+treme|Terremoto!
+nada|Se clicar de novo, eu conto um segredo.
+nada|O segredo é: não tem segredo.
+emoji:🌵|Tenta clicar em mim agora.
+emoji:🐢|Cansei de correr.
+emoji:🎤|Essa vai para os haters.
+gira|Girei, girei e não aprendi nada.
+foge|Você é rápido. Infelizmente.
+emoji:🫠|Derreti.
+confete|Recorde mundial de teimosia!
+nada|Tá bom. Você venceu.`.split('\n').map(l=>l.split('|'));
+
+const btn=$('#btn'), arena=$('#arena');
+let n=0, ultimoPulo=0;
+function pular(el=btn){ el.style.left=20+Math.random()*60+'%'; el.style.top=12+Math.random()*76+'%'; }
+function limpar(){
+  document.querySelectorAll('.copia').forEach(c=>c.remove());
+  btn.style.cssText=''; btn.textContent='Não clique 👀'; arena.style.background='';
+}
+btn.onclick=()=>{
+  limpar();
+  const [ef,fala]=reacoes[n%reacoes.length]; n++;
+  $('#fala').textContent=fala;
+  $('#conta').textContent=`${Math.min(n,reacoes.length)} de ${reacoes.length} reações descobertas`;
+  const t=x=>btn.style.transform='translate(-50%,-50%) '+x;
+  if(ef==='foge') pular();
+  if(ef==='encolhe') t('scale(.35)');
+  if(ef==='cresce') t('scale(1.8)');
+  if(ef==='gira') t('rotate(720deg)');
+  if(ef==='cabeca') t('rotate(180deg)');
+  if(ef==='cor') btn.style.background='var(--azul)';
+  if(ef==='fantasma') btn.style.opacity=.25;
+  if(ef==='escuro') arena.style.background='#000';
+  if(ef==='some'){ btn.style.visibility='hidden'; setTimeout(()=>btn.style.visibility='',1500); }
+  if(ef==='erro') btn.textContent='⚠️ ERRO 404';
+  if(ef==='treme') btn.animate([{marginLeft:'-12px'},{marginLeft:'12px'}],{duration:80,iterations:10});
+  if(ef.startsWith('emoji:')) btn.textContent=ef.slice(6)+' Não clique';
+  if(ef==='copias') for(let i=0;i<8;i++){
+    const c=document.createElement('button'); c.className='copia'; c.textContent=btn.textContent;
+    c.onclick=()=>{ $('#fala').textContent='Esse era falso!'; c.remove(); };
+    arena.append(c); pular(c);
+  }
+  if(ef==='confete') for(let i=0;i<30;i++){
+    const s=document.createElement('span'); s.textContent=um(['🎉','✨','🎊']);
+    s.style.cssText=`position:absolute;left:${Math.random()*100}%;top:-30px`; arena.append(s);
+    s.animate([{top:'-30px'},{top:'100%'}],{duration:900+Math.random()*900}).onfinish=()=>s.remove();
+  }
+};
+// de vez em quando foge antes do clique
+btn.addEventListener('pointerenter',()=>{
+  if(n>1 && Math.random()<.3 && Date.now()-ultimoPulo>900){ ultimoPulo=Date.now(); pular(); }
+});
+
+// ===== DESENHE MAL =====
+const pedidos=['um cavalo','sua avó andando de skate','um gato decepcionado','uma capivara astronauta','um pastel triste','um dinossauro no dentista','uma bicicleta (de memória)','um cachorro chefe','um polvo cozinhando','uma vaca ninja','um boneco de neve no verão','um pombo rico','um tubarão tímido','a segunda-feira','um elefante num fusca','um mosquito vilão','uma pizza surfando','um fantasma com medo','um jacaré de pijama','um chimarrão com pernas'];
+const titulos=['em crise','ao entardecer','pensativo','em fuga','incompreendido'];
+const criticas=['Uma obra que faz perguntas. Nenhuma boa.','Chorei, mas era um cisco.','O traço grita. Os vizinhos também.','Ousado. Errado, porém ousado.','Picasso ligou. Pediu para parar.'];
+const tela=$('#tela'), g=tela.getContext('2d');
+let cor='#24164a', desenhando=false, pintando=false;
+function apagar(){ g.fillStyle='#fff'; g.fillRect(0,0,400,300); }
+apagar();
+document.querySelectorAll('[data-cor]').forEach(b=>b.onclick=()=>cor=b.dataset.cor);
+function ponto(e){ const r=tela.getBoundingClientRect(); return [(e.clientX-r.left-3)*400/(r.width-6),(e.clientY-r.top-3)*300/(r.height-6)]; }
+tela.onpointerdown=e=>{ if(!desenhando)return; pintando=true; tela.setPointerCapture(e.pointerId); g.beginPath(); g.moveTo(...ponto(e)); };
+tela.onpointermove=e=>{ if(!pintando||!desenhando)return; g.strokeStyle=cor; g.lineWidth=6; g.lineCap=g.lineJoin='round'; g.lineTo(...ponto(e)); g.stroke(); };
+tela.onpointerup=tela.onpointercancel=()=>pintando=false;
+
+$('#comecar').onclick=()=>{
+  const p=um(pedidos); let s=10;
+  apagar(); $('#resultado').textContent=''; $('#comecar').disabled=true; desenhando=true;
+  const mostra=()=>$('#pedido').textContent=`Desenhe ${p}! ${s}s`; mostra();
+  const rel=setInterval(()=>{ s--; mostra(); if(s) return;
+    clearInterval(rel); desenhando=pintando=false; $('#comecar').disabled=false; $('#pedido').textContent='Tempo!';
+    const obra={titulo:`${p[0].toUpperCase()+p.slice(1)} ${um(titulos)}`, imagem:tela.toDataURL('image/jpeg',.6)};
+    const botao=document.createElement('button'); botao.textContent='Pendurar na galeria';
+    botao.onclick=()=>salvar(obra,botao);
+    const c=document.createElement('p'); c.textContent='Crítico: '+um(criticas);
+    $('#resultado').append(moldura(obra),c,botao);
+  },1000);
+};
+function moldura(o){
+  const f=document.createElement('figure'); f.className='moldura';
+  const i=new Image(); i.alt=o.titulo; if(String(o.imagem).startsWith('data:image/')) i.src=o.imagem;
+  const l=document.createElement('figcaption'); l.textContent=o.titulo;
+  f.append(i,l); return f;
+}
+
+const online=SUPABASE_URL&&SUPABASE_KEY;
+async function api(caminho,opcoes={}){
+  const r=await fetch(SUPABASE_URL+'/rest/v1/'+caminho,{...opcoes,headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'}});
+  if(!r.ok) throw new Error(r.status);
+  return opcoes.method ? null : r.json();
+}
+const locais=()=>{ try{return JSON.parse(localStorage.getItem('obras'))||[]}catch{return[]} };
+async function carregar(){
+  try{
+    const obras=online ? await api('desenhos?select=titulo,imagem&order=id.desc&limit=30') : locais();
+    $('#galeria').replaceChildren(...obras.map(moldura));
+    $('#aviso').textContent=!online?'Modo local: só você vê estes quadros.':obras.length?'':'O museu está vazio. Pendure a primeira obra.';
+  }catch{ $('#aviso').textContent='Não foi possível abrir a galeria. Confira o Supabase.'; }
+}
+async function salvar(obra,botao){
+  botao.disabled=true;
+  try{
+    if(online) await api('desenhos',{method:'POST',body:JSON.stringify(obra)});
+    else localStorage.setItem('obras',JSON.stringify([obra,...locais()].slice(0,30)));
+    botao.textContent='Pendurado'; carregar();
+  }catch{ botao.disabled=false; botao.textContent='Falhou. Tentar de novo'; }
+}
+</script>
+</body>
+</html>
